@@ -1,0 +1,332 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>贪吃蛇小游戏</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+body {
+    background: #0b1120;
+    color: white;
+    font-family: "Microsoft YaHei", sans-serif;
+    text-align: center;
+    margin: 0;
+    padding: 24px 12px;
+}
+.game {
+    max-width: 460px;
+    margin: 20px auto;
+    background: #162234;
+    padding: 24px;
+    border-radius: 20px;
+}
+h1 {
+    letter-spacing: 5px;
+    margin-bottom: 5px;
+}
+.subtitle {
+    color: #94a3b8;
+    font-size: 13px;
+}
+.scores {
+    display: flex;
+    justify-content: space-around;
+    margin: 24px 0;
+}
+.scores span {
+    display: block;
+    color: #4ade80;
+    font-size: 28px;
+    margin-top: 6px;
+}
+canvas {
+    width: 100%;
+    background: #09121f;
+    border-radius: 10px;
+}
+button {
+    border: none;
+    background: #4ade80;
+    color: #092316;
+    padding: 12px 25px;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    margin: 5px;
+}
+.controls button {
+    background: #29384d;
+    color: white;
+    width: 52px;
+    padding: 12px;
+    font-size: 20px;
+}
+#status {
+    color: #94a3b8;
+    min-height: 24px;
+}
+footer {
+    color: #64748b;
+    font-size: 12px;
+    margin-top: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+    <h1>SNAKE</h1>
+    <p class="subtitle">经典贪吃蛇小游戏</p>
+
+    <div class="scores">
+        <div>当前分数<span id="score">0</span></div>
+        <div>最高分<span id="best">0</span></div>
+    </div>
+
+    <canvas id="board" width="400" height="400"></canvas>
+
+    <p id="status">点击下方按钮开始游戏</p>
+
+    <button onclick="startGame()">开始 / 重新开始</button>
+
+    <div class="controls">
+        <div>
+            <button onclick="changeDirection(0,-1)">↑</button>
+        </div>
+        <div>
+            <button onclick="changeDirection(-1,0)">←</button>
+            <button onclick="changeDirection(0,1)">↓</button>
+            <button onclick="changeDirection(1,0)">→</button>
+        </div>
+    </div>
+
+    <footer>
+        使用键盘方向键或屏幕按钮控制<br>
+        吃到食物获得10分，不要撞墙或撞到自己
+    </footer>
+
+</div>
+
+<script>
+const canvas = document.getElementById("board");
+const ctx = canvas.getContext("2d");
+
+const grid = 20;
+const cell = 20;
+
+let snake = [
+    {x:10,y:10},
+    {x:9,y:10},
+    {x:8,y:10}
+];
+
+let food = {x:15,y:10};
+let dx = 1;
+let dy = 0;
+let nextX = 1;
+let nextY = 0;
+let turned = false;
+let score = 0;
+let best = 0;
+let timer;
+let running = false;
+
+try {
+    best = Number(localStorage.getItem("snakeBest")) || 0;
+} catch {}
+
+document.getElementById("best").textContent = best;
+
+function createFood() {
+    let available = [];
+
+    for (let x = 0; x < grid; x++) {
+        for (let y = 0; y < grid; y++) {
+            if (!snake.some(p => p.x === x && p.y === y)) {
+                available.push({x,y});
+            }
+        }
+    }
+
+    if (!available.length) return false;
+
+    food = available[
+        Math.floor(Math.random() * available.length)
+    ];
+
+    return true;
+}
+
+function draw() {
+    ctx.fillStyle = "#09121f";
+    ctx.fillRect(0,0,400,400);
+
+    ctx.strokeStyle = "#172436";
+    ctx.lineWidth = 0.5;
+
+    for (let i = 0; i <= grid; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * cell,0);
+        ctx.lineTo(i * cell,400);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0,i * cell);
+        ctx.lineTo(400,i * cell);
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = "#fb7185";
+    ctx.beginPath();
+    ctx.arc(
+        food.x * cell + 10,
+        food.y * cell + 10,
+        7,0,Math.PI * 2
+    );
+    ctx.fill();
+
+    snake.forEach((part,index) => {
+        ctx.fillStyle = index === 0
+            ? "#86efac"
+            : "#22c55e";
+
+        ctx.fillRect(
+            part.x * cell + 1,
+            part.y * cell + 1,
+            cell - 2,
+            cell - 2
+        );
+    });
+}
+
+function startGame() {
+    clearInterval(timer);
+
+    snake = [
+        {x:10,y:10},
+        {x:9,y:10},
+        {x:8,y:10}
+    ];
+
+    dx = nextX = 1;
+    dy = nextY = 0;
+    turned = false;
+    score = 0;
+    running = true;
+
+    document.getElementById("score").textContent = 0;
+    document.getElementById("status").textContent =
+        "游戏进行中";
+
+    createFood();
+    draw();
+
+    timer = setInterval(update,150);
+}
+
+function update() {
+    dx = nextX;
+    dy = nextY;
+    turned = false;
+
+    const head = {
+        x: snake[0].x + dx,
+        y: snake[0].y + dy
+    };
+
+    const eating =
+        head.x === food.x && head.y === food.y;
+
+    const body = eating
+        ? snake
+        : snake.slice(0,-1);
+
+    if (
+        head.x < 0 || head.x >= grid ||
+        head.y < 0 || head.y >= grid ||
+        body.some(p => p.x === head.x && p.y === head.y)
+    ) {
+        endGame("游戏结束！最终得分：" + score);
+        return;
+    }
+
+    snake.unshift(head);
+
+    if (eating) {
+        score += 10;
+
+        document.getElementById("score").textContent = score;
+
+        if (score > best) {
+            best = score;
+            document.getElementById("best").textContent = best;
+
+            try {
+                localStorage.setItem("snakeBest",best);
+            } catch {}
+        }
+
+        if (!createFood()) {
+            draw();
+            endGame("恭喜你，成功通关！");
+            return;
+        }
+
+    } else {
+        snake.pop();
+    }
+
+    draw();
+}
+
+function endGame(message) {
+    clearInterval(timer);
+    running = false;
+    document.getElementById("status").textContent = message;
+}
+
+function changeDirection(x,y) {
+    if (!running || turned) return;
+    if (x === -dx && y === -dy) return;
+
+    nextX = x;
+    nextY = y;
+    turned = true;
+}
+
+document.addEventListener("keydown",event => {
+    if (!running) return;
+
+    if (event.key.startsWith("Arrow")) {
+        event.preventDefault();
+    }
+
+    switch (event.key) {
+        case "ArrowUp":
+            changeDirection(0,-1);
+            break;
+        case "ArrowDown":
+            changeDirection(0,1);
+            break;
+        case "ArrowLeft":
+            changeDirection(-1,0);
+            break;
+        case "ArrowRight":
+            changeDirection(1,0);
+            break;
+    }
+});
+
+draw();
+</script>
+
+</body>
+</html>
